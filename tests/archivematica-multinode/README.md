@@ -27,6 +27,8 @@ scan instead.
 
 - Podman
 - uv
+- curl
+- jq
 
 ## Installing Ansible
 
@@ -103,6 +105,21 @@ ansible-playbook -i inventory.yml storage-service.yml \
 They authorize the SSH key of the Storage Service in the pipeline host,
 create the pipeline local filesystem space and move the currently processing
 location of the pipeline to that space.
+
+## Testing the installation
+
+Check the Archivematica and Storage Service APIs:
+
+```shell
+../common/check-archivematica-apis
+```
+
+Check that the four MCPClient instances are running and have workers
+registered in Gearman:
+
+```shell
+./check-mcpclient-instances
+```
 
 ## Inspecting the hosts
 
