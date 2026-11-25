@@ -46,9 +46,11 @@ directory, for example:
 ```
 
 `prepare-ansible-roles` defaults to `--target podman`, which adjusts the
-roles for rootless Podman: it stops the Percona role from restarting MySQL
-and disables the memcached sysctl reload. `--target vm` installs the roles
-without those adjustments and keeps the fixes both environments need.
+roles for rootless Podman: it stops the Percona role from restarting MySQL,
+disables the memcached sysctl reload and makes the Storage Service host scan
+the SSH host key of a remote pipeline, which the role does from the Ansible
+controller. `--target vm` installs the roles without those adjustments and
+keeps the fixes both environments need.
 
 Pass each Compose service that should be inspected to `collect-test-logs`.
 `collect-vm-test-logs` collects the same journal, failed unit and application
