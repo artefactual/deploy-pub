@@ -1,0 +1,137 @@
+name: "Archivematica Multinode Test"
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/archivematica-multinode.yml"
+      - "tests/archivematica-multinode/**"
+      - "tests/common/**"
+      - "!tests/archivematica-multinode/README.md"
+      - "!tests/common/README.md"
+  schedule:
+    - cron: "0 4 * * *"
+jobs:
+  test:
+    name: "Multinode / ${{ matrix.environment.label }}"
+    runs-on: "ubuntu-24.04"
+    timeout-minutes: 90
+    env:
+      ANSIBLE_HOST_KEY_CHECKING: "False"
+    strategy:
+      fail-fast: false
+      matrix:
+        environment:
+          - name: "ubuntu"
+            tag: "24.04"
+            label: "noble"
+          - name: "ubuntu"
+            tag: "26.04"
+            label: "resolute"
+          - name: "rockylinux"
+            tag: "9"
+            label: "rocky9"
+    steps:
+      - name: "Check out the code"
+        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+      - name: "Set up uv"
+        uses: "astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2" # v10.3.3
+        with:
+          working-directory: "${{ github.workspace }}/tests/archivematica-multinode"
+          enable-cache: true
+          cache-dependency-glob: |
+            uv.lock
+      - name: "Set up the virtual environment"
+        working-directory: "${{ github.workspace }}/tests/archivematica-multinode"
+        run: |
+          uv sync --locked
+          echo "${PWD}/.venv/bin" >> "$GITHUB_PATH"
+      - name: "Set up SSH"
+        working-directory: "${{ github.workspace }}/tests/archivematica-multinode"
+        run: |
+          mkdir -p "$HOME/.ssh"
+          ssh-keygen -t rsa -f "$HOME/.ssh/id_rsa" -N ""
+          cp "$HOME/.ssh/id_rsa.pub" ssh_pub_key
+      - name: "Start the Compose environment"
+        working-directory: "${{ github.workspace }}/tests/archivematica-multinode"
+        env:
+          DOCKER_IMAGE_NAME: "${{ matrix.environment.name }}"
+          DOCKER_IMAGE_TAG: "${{ matrix.environment.tag }}"
+        run: |
+          podman-compose up --detach
+      - name: "Install the Ansible roles"
+        working-directory: "${{ github.workspace }}/tests/archivematica-multinode"
+        run: |
+          ../common/prepare-ansible-roles requirements.yml
+      - name: "Install the Storage Service"
+        working-directory: "${{ github.workspace }}/tests/archivematica-multinode"
+        run: |
+          ansible-playbook -i inventory.yml storage-service.yml \
+              --skip-tags amsrc-remote-pipeline \
+              -v
+      - name: "Install the pipeline"
+        working-directory: "${{ github.workspace }}/tests/archivematica-multinode"
+        run: |
+          ansible-playbook -i inventory.yml pipeline.yml \
+              -v
+      - name: "Connect the Storage Service to the pipeline"
+        working-directory: "${{ github.workspace }}/tests/archivematica-multinode"
+        run: |
+          ansible-playbook -i inventory.yml storage-service.yml \
+              --tags amsrc-remote-pipeline \
+              -v
+      - name: "Check Archivematica APIs"
+        run: |
+          tests/common/check-archivematica-apis
+      - name: "Check the MCPClient instances"
+        working-directory: "${{ github.workspace }}/tests/archivematica-multinode"
+        run: |
+          ./check-mcpclient-instances
+      - name: "Start a transfer for each MCPClient instance"
+        id: "start_transfers"
+        working-directory: "${{ github.workspace }}/tests/archivematica-multinode"
+        run: |
+          transfer_uuids=()
+          for instance in 1 2 3 4; do
+              transfer_uuid=$(./start-transfer "multinode-test-${instance}")
+              transfer_uuids+=("$transfer_uuid")
+          done
+          echo "transfer_uuids=${transfer_uuids[*]}" >> "$GITHUB_OUTPUT"
+      - name: "Wait for Archivematica processing to finish"
+        env:
+          TRANSFER_UUIDS: "${{ steps.start_transfers.outputs.transfer_uuids }}"
+        run: |
+          read -r -a transfer_uuids <<< "$TRANSFER_UUIDS"
+          for transfer_uuid in "${transfer_uuids[@]}"; do
+              tests/common/wait-for-archivematica-transfer "$transfer_uuid"
+          done
+      - name: "Check the AIPs in the Storage Service host"
+        working-directory: "${{ github.workspace }}/tests/archivematica-multinode"
+        env:
+          TRANSFER_UUIDS: "${{ steps.start_transfers.outputs.transfer_uuids }}"
+        run: |
+          read -r -a transfer_uuids <<< "$TRANSFER_UUIDS"
+          for transfer_uuid in "${transfer_uuids[@]}"; do
+              ./check-stored-aip "$transfer_uuid"
+          done
+      - name: "Check the jobs of the transfers"
+        env:
+          TRANSFER_UUIDS: "${{ steps.start_transfers.outputs.transfer_uuids }}"
+        run: |
+          read -r -a transfer_uuids <<< "$TRANSFER_UUIDS"
+          status=0
+          for transfer_uuid in "${transfer_uuids[@]}"; do
+              tests/archivematica-multinode/check-jobs "$transfer_uuid" \
+                  || status=1
+          done
+          exit "$status"
+      - name: "Save logs on failure"
+        if: "${{ failure() || cancelled() }}"
+        working-directory: "${{ github.workspace }}/tests/archivematica-multinode"
+        run: |
+          ../common/collect-test-logs logs pipeline storage-service
+      - name: "Upload logs on failure"
+        if: "${{ failure() || cancelled() }}"
+        uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9" # v7.0.2
+        with:
+          name: "logs-${{ matrix.environment.label }}"
+          path: "${{ github.workspace }}/tests/archivematica-multinode/logs"

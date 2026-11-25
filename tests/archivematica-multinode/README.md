@@ -30,6 +30,18 @@ scan instead.
 - curl
 - jq
 
+## Tested environments
+
+The workflow runs the test on each of these operating systems:
+
+- Ubuntu 24.04
+- Ubuntu 26.04
+- Rocky Linux 9
+
+It installs the `qa/1.x` branch of Archivematica and the `qa/0.x` branch of
+the Storage Service. Both hosts of an environment run the same operating
+system.
+
 ## Installing Ansible
 
 Create the virtual environment with the locked Python requirements and
