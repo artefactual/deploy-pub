@@ -9,6 +9,13 @@
     archivematica_src_configure_dashboard: "yes"
     archivematica_src_configure_ss: "no"
 
+    archivematica_src_am_mcpclient_instances: 4
+
+    # MCPServer processes as many packages at once as there are MCPClient
+    # instances, whatever the number of processors of the host.
+    archivematica_src_am_mcpserver_environment:
+      ARCHIVEMATICA_MCPSERVER_MCPSERVER_CONCURRENT_PACKAGES: "{{ archivematica_src_am_mcpclient_instances }}"
+
     # The transfer source location is on the Storage Service host.
     archivematica_src_install_sample_data: "no"
 
