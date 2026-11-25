@@ -5,6 +5,24 @@ different hosts and runs four MCPClient instances on the pipeline host. It
 then processes four transfers at the same time, one for each instance, and
 checks that the Storage Service host stores the resulting AIPs.
 
+The installation follows the "Deploy separate SS and pipeline" procedure of
+the `archivematica-src` role. The hosts do not share storage: the Storage
+Service reaches the shared directory of the pipeline over SSH, through a
+pipeline local filesystem space.
+
+The hosts are Podman containers on one Compose network:
+
+- `storage-service` runs MySQL, Nginx and the Storage Service. It also holds
+  the transfer source and the AIP store.
+- `pipeline` runs MySQL, Elasticsearch, Gearman, ClamAV, Nginx, the
+  dashboard, MCPServer and the MCPClient instances.
+
+Ansible reaches both hosts through SSH ports published on localhost, so it
+cannot resolve the names the hosts use for each other. The role needs that
+for one task, the scan of the SSH host key of the pipeline, and
+`../common/prepare-ansible-roles` makes the Storage Service host run that
+scan instead.
+
 ## Software requirements
 
 - Podman
@@ -40,6 +58,51 @@ Start the Compose services:
 ```shell
 podman-compose up --detach
 ```
+
+## Installing the Ansible roles
+
+Install the playbook requirements:
+
+```shell
+../common/prepare-ansible-roles requirements.yml
+```
+
+## Installing the Storage Service
+
+Run the Storage Service playbook without the tasks that connect it to the
+pipeline, which does not exist yet:
+
+```shell
+export ANSIBLE_HOST_KEY_CHECKING=False
+ansible-playbook -i inventory.yml storage-service.yml \
+    --skip-tags amsrc-remote-pipeline \
+    -v
+```
+
+## Installing the pipeline
+
+Run the pipeline playbook. It registers the pipeline in the Storage Service:
+
+```shell
+export ANSIBLE_HOST_KEY_CHECKING=False
+ansible-playbook -i inventory.yml pipeline.yml \
+    -v
+```
+
+## Connecting the Storage Service to the pipeline
+
+Run the tasks of the Storage Service playbook that were skipped before:
+
+```shell
+export ANSIBLE_HOST_KEY_CHECKING=False
+ansible-playbook -i inventory.yml storage-service.yml \
+    --tags amsrc-remote-pipeline \
+    -v
+```
+
+They authorize the SSH key of the Storage Service in the pipeline host,
+create the pipeline local filesystem space and move the currently processing
+location of the pipeline to that space.
 
 ## Inspecting the hosts
 
