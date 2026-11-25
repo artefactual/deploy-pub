@@ -40,6 +40,7 @@ directory, for example:
 ../common/check-archivematica-apis
 ../common/api-request archivematica /api/processing-configuration/
 ../common/wait-for-archivematica-transfer "$TRANSFER_UUID"
+../common/transfer-sip-uuid "$TRANSFER_UUID"
 ../common/collect-test-logs logs archivematica
 ../common/collect-vm-test-logs logs
 ../common/libvirt-vm destroy
@@ -64,3 +65,5 @@ API and prints the response. It takes the service, the API path and any
 that the Compose files publish on localhost and the API keys that the suites
 configure, and the `AM_URL`, `SS_URL`, `AM_API_KEY` and `SS_API_KEY`
 variables override them, for example to reach a virtual machine.
+
+`transfer-sip-uuid` prints the UUID of the SIP that a transfer produced.

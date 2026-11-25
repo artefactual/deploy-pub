@@ -121,6 +121,46 @@ registered in Gearman:
 ./check-mcpclient-instances
 ```
 
+## Testing the transfers
+
+MCPServer processes as many packages at once as there are MCPClient
+instances. Start a transfer for each instance from the sample data of the
+Storage Service host:
+
+```shell
+TRANSFER_UUIDS=()
+for instance in 1 2 3 4; do
+    TRANSFER_UUIDS+=("$(./start-transfer "multinode-test-${instance}")")
+done
+```
+
+Wait for the transfers and resulting SIPs to finish:
+
+```shell
+for transfer_uuid in "${TRANSFER_UUIDS[@]}"; do
+    ../common/wait-for-archivematica-transfer "$transfer_uuid"
+done
+```
+
+Check that the Storage Service host stores the AIPs and that their fixity
+checks pass:
+
+```shell
+for transfer_uuid in "${TRANSFER_UUIDS[@]}"; do
+    ./check-stored-aip "$transfer_uuid"
+done
+```
+
+Check that every job of the transfers and of their SIPs completed.
+Archivematica reports a transfer or a SIP as complete even when some of its
+jobs failed, for example when a normalization command fails:
+
+```shell
+for transfer_uuid in "${TRANSFER_UUIDS[@]}"; do
+    ./check-jobs "$transfer_uuid"
+done
+```
+
 ## Inspecting the hosts
 
 Open a shell on a host:
