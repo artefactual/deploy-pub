@@ -8,8 +8,8 @@ if [[ $# -ne 1 ]]; then
 fi
 
 transfer_uuid=$1
-am_url=${AM_URL:-http://localhost:8000}
-am_api_key=${AM_API_KEY:-this_is_the_am_api_key}
+common_directory=$(dirname "$(readlink --canonicalize "$0")")
+api_request="${common_directory}/api-request"
 poll_interval=${AM_POLL_INTERVAL:-5}
 poll_timeout=${AM_POLL_TIMEOUT:-600}
 
@@ -27,16 +27,8 @@ unit_uuid=$transfer_uuid
 deadline=$((SECONDS + poll_timeout))
 
 while ((SECONDS < deadline)); do
-    status_url="${am_url}/api/${unit_type}/status/${unit_uuid}"
-    if ! response=$(
-        curl \
-            --fail-with-body \
-            --silent \
-            --show-error \
-            --header "Authorization: ApiKey admin:${am_api_key}" \
-            --header 'Content-Type: application/json' \
-            "$status_url"
-    ); then
+    status_path="/api/${unit_type}/status/${unit_uuid}"
+    if ! response=$("$api_request" archivematica "$status_path"); then
         echo "Could not retrieve ${unit_type} ${unit_uuid}; retrying"
         sleep "$poll_interval"
         continue
