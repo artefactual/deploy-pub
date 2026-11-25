@@ -1,7 +1,7 @@
 # Shared test infrastructure
 
 This directory contains infrastructure shared by the Archivematica acceptance,
-DIP upload and upgrade test suites.
+DIP upload, multinode and upgrade test suites.
 
 The suites run the Ansible roles on a Podman container or on a libvirt
 virtual machine. Each suite documents the one it uses.
