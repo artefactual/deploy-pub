@@ -11,14 +11,12 @@ check_instances() {
 set -euo pipefail
 
 workers=$(gearadmin --workers)
-status=0
 
 for instance in 1 2 3 4; do
     unit="archivematica-mcp-client-${instance}"
     if ! systemctl is-active --quiet "$unit"; then
         echo "${unit} is not active"
-        status=1
-        continue
+        exit 1
     fi
 
     control_group=$(systemctl show --property=ControlGroup --value "$unit")
@@ -29,13 +27,11 @@ for instance in 1 2 3 4; do
         fi
     done < "/sys/fs/cgroup${control_group}/cgroup.procs"
 
-    echo "${unit} has ${registered} workers registered in Gearman"
     if ((registered == 0)); then
-        status=1
+        echo "${unit} has no workers registered in Gearman"
+        exit 1
     fi
 done
-
-exit "$status"
 SCRIPT
 }
 
@@ -48,7 +44,6 @@ until check_instances; do
         echo "Timed out waiting for the MCPClient instances" >&2
         exit 1
     fi
-    echo "Waiting for the MCPClient instances to register their workers"
     sleep 5
 done
 
