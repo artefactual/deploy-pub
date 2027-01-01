@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+if [[ $# -ne 1 ]]; then
+    echo "Usage: $0 TRANSFER_UUID" >&2
+    exit 2
+fi
+
+transfer_uuid=$1
+common_directory=$(dirname "$(readlink --canonicalize "$0")")
+api_request="${common_directory}/api-request"
+
+# Prints the UUID of the SIP that the transfer produced.
+transfer=$(
+    "$api_request" archivematica "/api/transfer/status/${transfer_uuid}"
+)
+if ! jq --exit-status --raw-output \
+    '.sip_uuid | select(type == "string" and length > 0)' <<< "$transfer"
+then
+    echo "Transfer ${transfer_uuid} did not produce a SIP UUID" >&2
+    jq . <<< "$transfer" >&2
+    exit 1
+fi

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+if [[ $# -ne 1 ]]; then
+    echo "Usage: $0 TRANSFER_UUID" >&2
+    exit 2
+fi
+
+transfer_uuid=$1
+common_directory=$(dirname "$(readlink --canonicalize "$0")")/../common
+api_request="${common_directory}/api-request"
+sip_uuid=$("${common_directory}/transfer-sip-uuid" "$transfer_uuid")
+
+echo "Checking the AIP ${sip_uuid} in the Storage Service"
+package=$("$api_request" storage-service "/api/v2/file/${sip_uuid}/")
+if ! aip_path=$(
+    jq --exit-status --raw-output \
+        'select(.status == "UPLOADED" and .package_type == "AIP")
+        | .current_full_path' <<< "$package"
+); then
+    echo "The Storage Service did not store the AIP ${sip_uuid}" >&2
+    jq . <<< "$package" >&2
+    exit 1
+fi
+
+echo "Checking that ${aip_path} is on the Storage Service host"
+podman-compose exec -T --user root storage-service ls -l "$aip_path" \
+    < /dev/null
+
+echo "Checking the fixity of the AIP"
+fixity=$(
+    "$api_request" storage-service "/api/v2/file/${sip_uuid}/check_fixity/"
+)
+if ! jq --exit-status '.success == true' <<< "$fixity" > /dev/null; then
+    echo "The fixity check of the AIP ${sip_uuid} failed" >&2
+    jq . <<< "$fixity" >&2
+    exit 1
+fi
+
+echo "The AIP ${sip_uuid} is stored on the Storage Service host"
